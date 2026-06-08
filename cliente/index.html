@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Primera Orquestación · Docker Compose</title>
+  <style>
+    /* ── Reset & base ──────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background: #05252B;
+      color: #ffffff;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1rem;
+    }
+
+    /* ── Fondo animado ─────────────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 60% 50% at 20% 10%, #017A8C22 0%, transparent 70%),
+        radial-gradient(ellipse 50% 60% at 80% 90%, #00C2D422 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    /* ── Header ────────────────────────────────────────────────── */
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+      position: relative;
+    }
+
+    .docker-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      background: #017A8C33;
+      border: 1px solid #017A8C88;
+      border-radius: 99px;
+      padding: .35rem 1rem;
+      font-size: .8rem;
+      font-weight: 700;
+      letter-spacing: .12em;
+      color: #03DAC6;
+      text-transform: uppercase;
+      margin-bottom: 1.1rem;
+    }
+
+    .docker-badge::before {
+      content: '';
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #03DAC6;
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: .4; transform: scale(.7); }
+    }
+
+    h1 {
+      font-size: clamp(1.7rem, 5vw, 2.8rem);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -.02em;
+    }
+
+    h1 span { color: #00C2D4; }
+
+    .subtitle {
+      margin-top: .6rem;
+      color: #A8D8DE;
+      font-size: 1rem;
+    }
+
+    /* ── Grid de tarjetas ──────────────────────────────────────── */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.25rem;
+      width: 100%;
+      max-width: 900px;
+    }
+
+    /* ── Tarjeta base ──────────────────────────────────────────── */
+    .card {
+      background: #0A3740;
+      border: 1px solid #1A5060;
+      border-radius: 16px;
+      padding: 1.5rem;
+      position: relative;
+      overflow: hidden;
+      transition: transform .2s, box-shadow .2s;
+    }
+
+    .card:hover { transform: translateY(-3px); box-shadow: 0 12px 32px #00000044; }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, #017A8C, #00C2D4, #03DAC6);
+      border-radius: 16px 16px 0 0;
+    }
+
+    .card-icon {
+      width: 44px; height: 44px;
+      border-radius: 12px;
+      background: #017A8C33;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.4rem;
+      margin-bottom: 1rem;
+    }
+
+    .card-label {
+      font-size: .72rem;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: #00C2D4;
+      margin-bottom: .35rem;
+    }
+
+    .card-value {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: #ffffff;
+      line-height: 1.5;
+    }
+
+    .card-value.big {
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    /* ── Tarjeta principal (span 2 columnas) ───────────────────── */
+    .card.main {
+      grid-column: 1 / -1;
+    }
+
+    /* ── Chips de tecnologías ──────────────────────────────────── */
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .5rem;
+      margin-top: .75rem;
+    }
+
+    .chip {
+      background: #017A8C22;
+      border: 1px solid #017A8C66;
+      border-radius: 99px;
+      padding: .28rem .85rem;
+      font-size: .82rem;
+      font-weight: 600;
+      color: #00C2D4;
+      transition: background .2s;
+    }
+
+    .chip:hover { background: #017A8C44; }
+
+    /* ── Estado de carga / error ───────────────────────────────── */
+    .skeleton {
+      background: linear-gradient(90deg, #0A374033, #1A506033, #0A374033);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      border-radius: 6px;
+      height: 1.1em;
+      width: 80%;
+    }
+
+    @keyframes shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .status-dot {
+      display: inline-block;
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      margin-right: .5rem;
+      vertical-align: middle;
+    }
+
+    .status-dot.ok     { background: #03DAC6; animation: pulse 1.8s infinite; }
+    .status-dot.error  { background: #E05C5C; }
+    .status-dot.loading{ background: #F5A623; animation: pulse .8s infinite; }
+
+    /* ── Botón ─────────────────────────────────────────────────── */
+    .btn {
+      margin-top: 2rem;
+      padding: .75rem 2rem;
+      background: linear-gradient(135deg, #017A8C, #00C2D4);
+      color: #ffffff;
+      font-size: 1rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 99px;
+      cursor: pointer;
+      transition: opacity .2s, transform .15s;
+      letter-spacing: .03em;
+    }
+
+    .btn:hover   { opacity: .88; transform: scale(1.03); }
+    .btn:active  { transform: scale(.97); }
+    .btn:disabled{ opacity: .5; cursor: not-allowed; }
+
+    /* ── Footer ────────────────────────────────────────────────── */
+    footer {
+      margin-top: 2.5rem;
+      text-align: center;
+      color: #4D7278;
+      font-size: .82rem;
+    }
+
+    footer strong { color: #017A8C; }
+
+    /* ── Servicios activos ─────────────────────────────────────── */
+    .services {
+      display: flex;
+      gap: 1rem;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: .6rem;
+    }
+
+    .service-pill {
+      display: flex;
+      align-items: center;
+      gap: .4rem;
+      border: 1px solid #1A5060;
+      border-radius: 99px;
+      padding: .25rem .85rem;
+      font-size: .8rem;
+      color: #A8D8DE;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="docker-badge">Docker Compose · Orquestación</div>
+    <h1>Primera <span>Orquestación</span><br>con Docker Compose</h1>
+    <p class="subtitle">nginx + Node.js trabajando juntos como servicios</p>
+  </header>
+
+  <div class="grid">
+
+    <!-- Mensaje principal -->
+    <div class="card main" id="card-mensaje">
+      <div class="card-icon">🐳</div>
+      <div class="card-label">Respuesta de la API</div>
+      <div class="card-value big" id="val-mensaje">
+        <div class="skeleton"></div>
+      </div>
+      <div class="card-value" id="val-descripcion" style="margin-top:.5rem; font-weight:400; color:#A8D8DE; font-size:.95rem;">
+        <div class="skeleton" style="margin-top:.5rem;"></div>
+      </div>
+    </div>
+
+    <!-- Estado de la API -->
+    <div class="card">
+      <div class="card-icon">📡</div>
+      <div class="card-label">Estado de la API</div>
+      <div class="card-value" id="val-estado">
+        <span class="status-dot loading" id="dot"></span>
+        <span id="txt-estado">Conectando…</span>
+      </div>
+    </div>
+
+    <!-- Timestamp -->
+    <div class="card">
+      <div class="card-icon">🕐</div>
+      <div class="card-label">Hora del servidor</div>
+      <div class="card-value" id="val-tiempo">
+        <div class="skeleton"></div>
+      </div>
+    </div>
+
+    <!-- Uptime -->
+    <div class="card">
+      <div class="card-icon">⏱️</div>
+      <div class="card-label">Uptime del contenedor</div>
+      <div class="card-value" id="val-uptime">
+        <div class="skeleton"></div>
+      </div>
+    </div>
+
+    <!-- Tecnologías -->
+    <div class="card">
+      <div class="card-icon">🛠️</div>
+      <div class="card-label">Tecnologías activas</div>
+      <div class="chips" id="val-tecnologias">
+        <div class="skeleton" style="width:60px;"></div>
+        <div class="skeleton" style="width:80px;"></div>
+        <div class="skeleton" style="width:70px;"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <button class="btn" id="btn-actualizar" onclick="cargarDatos()">
+    🔄 &nbsp;Actualizar datos
+  </button>
+
+  <footer>
+    <div>Servido por <strong>nginx</strong> · API en <strong>Node.js</strong> · Orquestado con <strong>Docker Compose</strong></div>
+    <div class="services" style="margin-top:.6rem;">
+      <span class="service-pill"><span class="status-dot ok"></span> web (nginx · :8080)</span>
+      <span class="service-pill"><span class="status-dot ok"></span> api (Node.js · :3001)</span>
+    </div>
+  </footer>
+
+  <script>
+    const API_URL = 'http://localhost:3001/api/bienvenida';
+
+    function formatUptime(segundos) {
+      if (segundos < 60)  return `${segundos} seg`;
+      if (segundos < 3600) return `${Math.floor(segundos / 60)} min ${segundos % 60} seg`;
+      return `${Math.floor(segundos / 3600)} h ${Math.floor((segundos % 3600) / 60)} min`;
+    }
+
+    async function cargarDatos() {
+      const btn = document.getElementById('btn-actualizar');
+      btn.disabled = true;
+      btn.textContent = '⏳  Cargando…';
+
+      // Estado: cargando
+      const dot = document.getElementById('dot');
+      dot.className = 'status-dot loading';
+      document.getElementById('txt-estado').textContent = 'Conectando…';
+
+      try {
+        const res  = await fetch(API_URL);
+        const data = await res.json();
+
+        // Mensaje
+        document.getElementById('val-mensaje').textContent     = data.mensaje;
+        document.getElementById('val-descripcion').textContent = data.descripcion;
+
+        // Estado
+        dot.className = 'status-dot ok';
+        document.getElementById('txt-estado').textContent = `OK · HTTP ${res.status}`;
+
+        // Tiempo
+        document.getElementById('val-tiempo').textContent = data.timestamp;
+
+        // Uptime
+        document.getElementById('val-uptime').textContent = formatUptime(data.uptime_segundos);
+
+        // Tecnologías
+        const chips = document.getElementById('val-tecnologias');
+        chips.innerHTML = data.tecnologias
+          .map(t => `<span class="chip">${t}</span>`)
+          .join('');
+
+      } catch (err) {
+        dot.className = 'status-dot error';
+        document.getElementById('txt-estado').textContent = 'Sin conexión con la API';
+        document.getElementById('val-mensaje').textContent =
+          '⚠️ No se pudo conectar con la API. Verifica que el contenedor esté corriendo.';
+        document.getElementById('val-descripcion').textContent = '';
+      }
+
+      btn.disabled = false;
+      btn.innerHTML = '🔄 &nbsp;Actualizar datos';
+    }
+
+    // Carga automática al abrir
+    cargarDatos();
+  </script>
+
+</body>
+</html>
